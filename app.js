@@ -767,5 +767,191 @@ document.getElementById('btn-close-modal')?.addEventListener('click', () => {
   modalOverlay.classList.add('hidden');
 });
 
+
+// ==========================================
+// REAL-TIME STATE & REGISTRATION TRACKING
+// ==========================================
+
+let totalRegistrationCount = 0;
+let registeredParticipants = [];
+
+// Events initialized with 0 registration count
+// Automatically sync all 19 events (7 Tech + 12 Cultural) from eventsData
+let campusEvents = eventsData.map(e => ({
+  id: e.id,
+  name: e.title,
+  category: e.category === 'technical' ? 'Technical' : 'Cultural',
+  type: e.type === 'team' ? 'Team' : 'Solo',
+  max: 200,
+  count: 0
+}));
+// Open & Close Organizer Portal Modal
+function openOrganizerModal() {
+  renderOrganizerTables();
+  document.getElementById('organizer-modal').classList.remove('hidden');
+}
+
+function closeOrganizerModal() {
+  document.getElementById('organizer-modal').classList.add('hidden');
+}
+
+function closeModalAndReset() {
+  document.getElementById('modal-overlay').classList.add('hidden');
+  document.getElementById('modal-pass-view').classList.add('hidden');
+}
+
+// Render dynamic tables inside the organizer modal
+  function renderOrganizerTables() {
+  // Update stat boxes
+  const statTotal = document.getElementById('stat-total-registrations');
+  const statEvents = document.getElementById('stat-published-events');
+  const statClubs = document.getElementById('stat-active-clubs'); // Active Clubs element
+
+  if (statTotal) statTotal.innerText = totalRegistrationCount;
+  if (statEvents) statEvents.innerText = eventsData.length; // 19 Events
+  if (statClubs) statClubs.innerText = "15"; // Sets Active Clubs to 15
+  
+}
+  // Render events breakdown list
+  const eventsTbody = document.getElementById('organizer-events-tbody');
+  if (eventsTbody) {
+    eventsTbody.innerHTML = '';
+    campusEvents.forEach(ev => {
+      const tr = document.createElement('tr');
+      const statusBadge = ev.count > 0 ? 
+        `<span class="bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded-full text-[10px] font-bold">Live (${ev.count})</span>` :
+        `<span class="bg-slate-700/50 text-slate-400 px-2 py-0.5 rounded-full text-[10px] font-bold">0 Registered</span>`;
+
+      tr.innerHTML = `
+        <td class="p-3 font-medium text-white">${ev.name}</td>
+        <td class="p-3">${ev.category}</td>
+        <td class="p-3">${ev.type}</td>
+        <td class="p-3 font-semibold text-amber-400">${ev.count} / ${ev.max}</td>
+        <td class="p-3">${statusBadge}</td>
+      `;
+      eventsTbody.appendChild(tr);
+    });
+  }
+
+  // Render registered candidates table
+  const studentsTbody = document.getElementById('registered-students-tbody');
+  if (studentsTbody) {
+    if (registeredParticipants.length === 0) {
+      studentsTbody.innerHTML = `<tr id="no-registrations-row"><td colspan="5" class="p-4 text-center text-slate-500 italic">No registrations submitted yet.</td></tr>`;
+    } else {
+      studentsTbody.innerHTML = '';
+      registeredParticipants.forEach(reg => {
+        const row = document.createElement('tr');
+        row.innerHTML = `
+          <td class="p-3 font-medium text-white">${reg.name}</td>
+          <td class="p-3">${reg.admission}</td>
+          <td class="p-3 text-slate-400">${reg.email}</td>
+          <td class="p-3 text-amber-300 font-medium">${reg.eventName}</td>
+          <td class="p-3"><span class="bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded text-[10px]">${reg.type}</span></td>
+        `;
+        studentsTbody.appendChild(row);
+      });
+    }
+  }
+
+
+// Handle Solo/Team Registration Submit Action
+function handleRegistrationSubmit(e, regType) {
+  e.preventDefault();
+
+  let participantName = '';
+  let admissionNo = '';
+  let emailId = '';
+
+  if (regType === 'Solo') {
+    participantName = document.getElementById('solo-name').value;
+    admissionNo = document.getElementById('solo-admission').value;
+    emailId = document.getElementById('solo-email').value;
+  } else {
+    participantName = document.getElementById('team-name').value + ' (Leader: ' + document.getElementById('t-m1-name').value + ')';
+    admissionNo = document.getElementById('t-m1-adm').value;
+    emailId = 'Team Registration';
+  }
+
+  const activeEventTitle = document.getElementById('modal-event-title')?.innerText || 'Campus Event';
+
+  // Increment counts
+  totalRegistrationCount++;
+
+  let matchedEv = campusEvents.find(e => e.name.toLowerCase() === activeEventTitle.toLowerCase());
+  if (matchedEv) {
+    matchedEv.count++;
+  } else if (campusEvents.length > 0) {
+    campusEvents[0].count++;
+  }
+
+  // Record candidate data
+  registeredParticipants.unshift({
+    name: participantName,
+    admission: admissionNo,
+    email: emailId,
+    eventName: activeEventTitle,
+    type: regType
+  });
+
+  // Re-render UI
+  renderOrganizerTables();
+
+  // Show Entry Pass UI
+  document.getElementById('solo-form').classList.add('hidden');
+  document.getElementById('team-form').classList.add('hidden');
+  document.getElementById('modal-pass-view').classList.remove('hidden');
+
+  document.getElementById('pass-type-title').innerText = regType + " Entry Pass";
+  document.getElementById('pass-event-title').innerText = activeEventTitle;
+  document.getElementById('pass-details-box').innerHTML = `
+    <p><strong>Registered Name:</strong> ${participantName}</p>
+    <p><strong>Admission No:</strong> ${admissionNo}</p>
+    <p><strong>Status:</strong> Confirmed & Recorded</p>
+  `;
+
+  // Render QR Code Pass
+  const qrContainer = document.getElementById("qrcode");
+  if (qrContainer) {
+    qrContainer.innerHTML = "";
+    new QRCode(qrContainer, {
+      text: `REG-${Date.now()}-${admissionNo}`,
+      width: 120,
+      height: 120
+    });
+  }
+}
+
+// Add New Event dynamically from portal form
+function handleAddNewEvent(e) {
+  e.preventDefault();
+  const title = document.getElementById('new-event-title').value;
+  const category = document.getElementById('new-event-category').value;
+  
+  campusEvents.push({
+    id: 'ev-' + (campusEvents.length + 1),
+    name: title,
+    category: category,
+    type: 'Open',
+    max: 200,
+    count: 0
+  });
+
+  renderOrganizerTables();
+  alert(`Event "${title}" has been published with 0 initial registrations!`);
+  e.target.reset();
+}
+
+// Attach event handlers after DOM loads
+document.addEventListener('DOMContentLoaded', () => {
+  renderOrganizerTables();
+
+  const closeBtn = document.getElementById('btn-close-modal');
+  if (closeBtn) {
+    closeBtn.addEventListener('click', () => {
+      document.getElementById('modal-overlay').classList.add('hidden');
+    });
+  }
+});
 // Start App
 initApp();
