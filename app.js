@@ -395,26 +395,29 @@ const modalPassView = document.getElementById('modal-pass-view');
 
 // 1. INIT APP
 function initApp() {
-  const authHeading = document.getElementById('auth-heading');
-  const submitBtn = document.getElementById('signin-submit-btn');
+    const authHeading = document.getElementById('auth-heading');
+    const submitBtn = document.getElementById('signin-submit-btn');
+    const btnLogout = document.getElementById('btn-logout'); // Logout button variable
 
-  if (currentUser && currentUser.name) {
-    authSection.classList.add('hidden');
-    categorySection.classList.remove('hidden');
-    eventsSection.classList.add('hidden');
-    userBadge.classList.remove('hidden');
-    if (btnEditProfile) btnEditProfile.classList.remove('hidden');
-    userBadge.innerText = `👤 ${currentUser.name}`;
-  } else {
-    authSection.classList.remove('hidden');
-    categorySection.classList.add('hidden');
-    eventsSection.classList.add('hidden');
-    userBadge.classList.add('hidden');
-    if (btnEditProfile) btnEditProfile.classList.add('hidden');
+    if (currentUser && currentUser.name) {
+        authSection.classList.add('hidden');
+        categorySection.classList.remove('hidden');
+        eventsSection.classList.add('hidden');
+        userBadge.classList.remove('hidden');
+        if (btnEditProfile) btnEditProfile.classList.remove('hidden');
+        if (btnLogout) btnLogout.classList.remove('hidden'); // Logout button show hoga
+        userBadge.innerText = `👤 ${currentUser.name}`;
+    } else {
+        authSection.classList.remove('hidden');
+        categorySection.classList.add('hidden');
+        eventsSection.classList.add('hidden');
+        userBadge.classList.add('hidden');
+        if (btnEditProfile) btnEditProfile.classList.add('hidden');
+        if (btnLogout) btnLogout.classList.add('hidden'); // Logout button hide hoga
 
-    if (authHeading) authHeading.innerText = "Student Portal Sign In";
-    if (submitBtn) submitBtn.innerText = "Sign In";
-  }
+        if (authHeading) authHeading.innerText = "Student Portal Sign In";
+        if (submitBtn) submitBtn.innerText = "Sign In";
+    }
 }
 
 // 2. EDIT PROFILE
@@ -451,6 +454,9 @@ if (signinForm) {
         isEditing = false;
       }
       initApp();
+  
+updateHeaderAfterSignIn(document.getElementById("user-name").value);
+showToast("Welcome! Signed in successfully.", "success");
     }
   });
 }
@@ -953,5 +959,271 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 });
-// Start App
-initApp();
+/* ==========================================================================
+   COMPLETE SYSTEM: LOGOUT, TOASTS, DYNAMIC STATUS & LIVE DASHBOARD
+   ========================================================================== */
+
+// 1. LOGOUT FUNCTION
+function handleLogout() {
+  localStorage.removeItem('abesec_user');
+  localStorage.removeItem('currentUser');
+  sessionStorage.clear();
+
+  const authSection = document.getElementById('auth-section');
+  const categorySection = document.getElementById('category-section');
+  const eventsSection = document.getElementById('events-section');
+
+  if (authSection) authSection.classList.remove('hidden');
+  if (categorySection) categorySection.classList.add('hidden');
+  if (eventsSection) eventsSection.classList.add('hidden');
+
+  document.getElementById('user-badge')?.classList.add('hidden');
+  document.getElementById('btn-edit-profile')?.classList.add('hidden');
+  document.getElementById('btn-logout')?.classList.add('hidden');
+
+  const signinForm = document.getElementById("signin-form");
+  if (signinForm) signinForm.reset();
+
+  showToast("Successfully logged out!", "info");
+}
+
+// 2. REAL-TIME TOAST NOTIFICATION SYSTEM
+function showToast(message, type = "success") {
+  const container = document.getElementById("toast-notification");
+  if (!container) return;
+
+  const toast = document.createElement("div");
+  const bgColors = {
+    success: "bg-emerald-900/90 border-emerald-500 text-emerald-200",
+    error: "bg-red-900/90 border-red-500 text-red-200",
+    info: "bg-blue-900/90 border-blue-500 text-blue-200"
+  };
+
+  toast.className = `p-3 px-4 rounded-xl border backdrop-blur-md shadow-2xl text-xs font-semibold flex items-center justify-between gap-3 transition-all duration-300 transform translate-x-10 opacity-0 ${bgColors[type] || bgColors.info}`;
+  toast.innerHTML = `<span>${message}</span><button onclick="this.parentElement.remove()" class="text-xs opacity-70 hover:opacity-100 font-bold">✕</button>`;
+
+  container.appendChild(toast);
+  setTimeout(() => toast.classList.remove("translate-x-10", "opacity-0"), 10);
+  setTimeout(() => {
+    toast.classList.add("translate-x-10", "opacity-0");
+    setTimeout(() => toast.remove(), 300);
+  }, 4000);
+}
+
+const EVENT_STATUS_CONFIG = {
+  // 🔴 CLOSED EVENTS (Tech + Cultural)
+  closed: [
+    // Technical Closed
+    "codechef",
+    "gaming zone",
+    "bug hunt",
+
+    // Cultural Closed
+    "nukkad natak",
+    "sargam",
+    "singing"
+  ],
+
+  // 🟡 NOT YET OPEN / UPCOMING EVENTS (Tech + Cultural)
+  upcoming: [
+    // Technical Upcoming
+    "RoboWars & Obstacle Rush",
+    "AI Prompt Engineering Battle",
+
+    // Cultural Upcoming
+    "Arm Wrestling & Fitness Blitz",
+    "Parliamentary Debate Competition",
+    "Street Crew Dance Battle",
+  ]
+
+  // 🟢 BAAKI SAB AUTOMATIC "OPEN" DIKHENGE:
+  // (e.g., Hackathon, Treasure Hunt, Dance Battle, Goonj, Drama, etc.)
+};
+
+const TECH_KEYWORDS = ["codechef", "hackathon", "prompt", "engineering", "coding", "bug", "robot", "ctf", "cyber", "tech", "web", "app", "technical", "gaming"];
+const CULTURAL_KEYWORDS = ["dance", "music", "nukkad", "natak", "fashion", "cultural", "art", "drama", "singing", "sargam", "stage", "goonj"];
+
+// 4. ACCURATE EVENT TITLE EXTRACTOR
+function getActiveEventTitle(modal) {
+  if (modal && modal !== document.body) {
+    const titleElem = modal.querySelector('#modal-event-title, .event-title, .modal-title, [data-event-title], h1, h2, h3, h4');
+    if (titleElem && titleElem.innerText.trim()) {
+      return titleElem.innerText.toLowerCase().trim();
+    }
+  }
+
+  if (typeof currentActiveEvent !== 'undefined' && currentActiveEvent) {
+    if (currentActiveEvent.title) return currentActiveEvent.title.toLowerCase().trim();
+    if (currentActiveEvent.name) return currentActiveEvent.name.toLowerCase().trim();
+  }
+
+  return "";
+}
+
+// 5. STATUS BADGE & BUTTON TOGGLER
+function applyDynamicStatusBadge() {
+  const proceedBtn = document.getElementById('btn-proceed-register') || 
+    Array.from(document.querySelectorAll('button, a')).find(b => b.innerText && b.innerText.toUpperCase().includes('PROCEED TO REGISTRATION'));
+
+  if (!proceedBtn) return;
+  if (proceedBtn.dataset.lockActive === "true") return;
+
+  const modal = proceedBtn.closest('div[class*="fixed"], div[class*="modal"], [role="dialog"]') || proceedBtn.parentElement;
+  const eventTitleText = getActiveEventTitle(modal);
+
+  let status = "open";
+
+  if (eventTitleText) {
+    if (EVENT_STATUS_CONFIG.closed.some(key => eventTitleText.includes(key.toLowerCase().trim()))) {
+      status = "closed";
+    } else if (EVENT_STATUS_CONFIG.upcoming.some(key => eventTitleText.includes(key.toLowerCase().trim()))) {
+      status = "upcoming";
+    }
+  }
+
+  document.querySelectorAll('#modal-reg-status-badge').forEach(b => b.remove());
+
+  const badge = document.createElement('div');
+  badge.id = 'modal-reg-status-badge';
+
+  if (status === "open") {
+    badge.className = 'w-full mb-3 p-2.5 bg-emerald-950/90 border border-emerald-500/80 text-emerald-300 text-xs font-semibold rounded-xl text-center flex items-center justify-center gap-2 shadow-lg backdrop-blur-md';
+    badge.innerHTML = `<span class="relative flex h-2.5 w-2.5"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span><span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span></span>Registration Status: <span class="text-emerald-400 font-bold uppercase tracking-wider">REGISTRATION IS OPEN</span>`;
+    proceedBtn.style.setProperty('display', 'block', 'important');
+  } else if (status === "upcoming") {
+    badge.className = 'w-full mb-3 p-2.5 bg-amber-950/90 border border-amber-500/80 text-amber-300 text-xs font-semibold rounded-xl text-center flex items-center justify-center gap-2 shadow-lg backdrop-blur-md';
+    badge.innerHTML = `<span class="relative flex h-2.5 w-2.5"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span><span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-500"></span></span>Registration Status: <span class="text-amber-400 font-bold uppercase tracking-wider">REGISTRATIONS ARE NOT OPEN YET</span>`;
+    proceedBtn.style.setProperty('display', 'none', 'important');
+  } else {
+    badge.className = 'w-full mb-3 p-2.5 bg-red-950/90 border border-red-500/80 text-red-300 text-xs font-semibold rounded-xl text-center flex items-center justify-center gap-2 shadow-lg backdrop-blur-md';
+    badge.innerHTML = `<span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500"></span>Registration Status: <span class="text-red-400 font-bold uppercase tracking-wider">REGISTRATION IS CLOSED</span>`;
+    proceedBtn.style.setProperty('display', 'none', 'important');
+  }
+
+  proceedBtn.parentNode.insertBefore(badge, proceedBtn);
+
+  proceedBtn.dataset.lockActive = "true";
+  setTimeout(() => { proceedBtn.dataset.lockActive = "false"; }, 200);
+}
+
+// 6. REAL-TIME DOM OBSERVER
+const statusObserver = new MutationObserver(() => {
+  applyDynamicStatusBadge();
+});
+
+statusObserver.observe(document.body, {
+  childList: true,
+  subtree: true
+});
+
+// 7. REGISTRATION DATA SAVE LOGIC
+let isProcessingReg = false;
+function registerUserForEvent(type = 'Solo') {
+  if (isProcessingReg) return;
+  isProcessingReg = true;
+  setTimeout(() => { isProcessingReg = false; }, 800);
+
+  const modal = document.querySelector('div[class*="fixed"], div[class*="modal"], [role="dialog"]') || document.body;
+  const rawTitle = getActiveEventTitle(modal) || "Event";
+
+  const isTech = TECH_KEYWORDS.some(k => rawTitle.includes(k));
+  const categoryToSave = isTech ? "Technical" : "Cultural";
+
+  let registrations = JSON.parse(localStorage.getItem('abesec_registrations') || '[]');
+
+  registrations.push({
+    id: Date.now(),
+    type: type,
+    eventTitle: rawTitle.toUpperCase(),
+    category: categoryToSave,
+    user: typeof currentUser !== 'undefined' && currentUser ? currentUser.name : 'Student',
+    date: new Date().toLocaleDateString()
+  });
+
+  localStorage.setItem('abesec_registrations', JSON.stringify(registrations));
+  renderOrganizerDashboard();
+  showToast("Successfully registered for event!", "success");
+}
+
+// 8. ORGANIZER DASHBOARD & SUMMARY
+function renderSummaryBoxes(techCount, culturalCount) {
+  let summaryContainer = document.getElementById('category-summary-banner');
+  const targetParent = document.querySelector('#registered-students-tbody')?.closest('div.overflow-x-auto') || 
+                       document.querySelector('table')?.parentNode;
+
+  if (!summaryContainer && targetParent) {
+    summaryContainer = document.createElement('div');
+    summaryContainer.id = 'category-summary-banner';
+    summaryContainer.className = 'grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 mt-4';
+    targetParent.parentNode.insertBefore(summaryContainer, targetParent);
+  }
+
+  if (summaryContainer) {
+    summaryContainer.innerHTML = `
+      <div class="p-4 rounded-xl bg-slate-900/90 border border-amber-500/40 flex items-center justify-between shadow-xl">
+        <div>
+          <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">TECHNICAL EVENTS TOTAL</p>
+          <h4 class="text-2xl font-bold text-amber-400 mt-1">${techCount} <span class="text-xs font-normal text-slate-400">Registered</span></h4>
+        </div>
+        <div class="h-10 w-10 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 text-xl">💻</div>
+      </div>
+
+      <div class="p-4 rounded-xl bg-slate-900/90 border border-purple-500/40 flex items-center justify-between shadow-xl">
+        <div>
+          <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">CULTURAL EVENTS TOTAL</p>
+          <h4 class="text-2xl font-bold text-purple-400 mt-1">${culturalCount} <span class="text-xs font-normal text-slate-400">Registered</span></h4>
+        </div>
+        <div class="h-10 w-10 rounded-lg bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400 text-xl">🎭</div>
+      </div>
+    `;
+  }
+}
+
+function renderOrganizerDashboard() {
+  const registrations = JSON.parse(localStorage.getItem('abesec_registrations') || '[]');
+
+  let techCount = 0;
+  let culturalCount = 0;
+
+  registrations.forEach(r => {
+    const cat = (r.category || '').toLowerCase();
+    const title = (r.eventTitle || '').toLowerCase();
+
+    const isTech = cat === 'technical' || TECH_KEYWORDS.some(k => title.includes(k));
+
+    if (isTech) {
+      techCount++;
+    } else {
+      culturalCount++;
+    }
+  });
+
+  const totalElem = document.getElementById('stat-total-registrations');
+  if (totalElem) totalElem.innerText = registrations.length;
+
+  renderSummaryBoxes(techCount, culturalCount);
+}
+
+// 9. GLOBAL EVENT LISTENERS
+document.addEventListener('DOMContentLoaded', renderOrganizerDashboard);
+
+document.addEventListener('click', (e) => {
+  // Logout Button Hook
+  if (e.target.closest('#btn-logout')) {
+    handleLogout();
+  }
+
+  // Registration Button Hook
+  const btn = e.target.closest('#btn-proceed-register, .btn-register-event');
+  if (btn) {
+    registerUserForEvent('Solo');
+  }
+
+  // Dashboard Sync Hook
+  if (e.target && e.target.innerText && e.target.innerText.includes('Organizer Portal')) {
+    setTimeout(renderOrganizerDashboard, 150);
+  }
+});
+if (typeof initApp === 'function') {
+  initApp();
+}
